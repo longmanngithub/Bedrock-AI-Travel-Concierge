@@ -4,8 +4,7 @@
 FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
@@ -19,7 +18,8 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.lock .
-RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.lock
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --require-hashes --only-binary=:all: -r requirements.lock
 
 # --- Stage 2: runtime image ---------------------------------------------------
 FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b AS runtime
@@ -46,24 +46,31 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         shared-mime-info \
         fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --uid 1000 appuser
+    && useradd --create-home --uid 1000 appuser \
+    && mkdir -p /app "$HF_HOME" \
+    && chown -R appuser:appuser /app "$HF_HOME"
 
 COPY --from=builder /opt/venv /opt/venv
-COPY app ./app
-COPY alembic ./alembic
-COPY alembic.ini entrypoint.sh ./
+USER appuser
 
-# Build the local RAG vector store at image-build time (pure local
-# sentence-transformers embedding, no API key needed) so containers start
-# fast and don't re-embed the knowledge base on every boot.
+# Pre-download the pinned HuggingFace embedding model in its own cached layer
+# so backend code or RAG doc edits never re-download weights from HuggingFace.
+RUN python -c 'from langchain_huggingface import HuggingFaceEmbeddings; HuggingFaceEmbeddings(model_name="sentence-transformers/all-MiniLM-L6-v2", model_kwargs={"device": "cpu", "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"})'
+
+# Build the local RAG vector store before copying the rest of `app/` so ordinary
+# backend code changes reuse the cached Chroma store instead of re-embedding.
+COPY --chown=appuser:appuser app/__init__.py ./app/__init__.py
+COPY --chown=appuser:appuser app/rag ./app/rag
 RUN python -m app.rag.ingest
 
-RUN chmod +x /app/entrypoint.sh && chown -R appuser:appuser /app "$HF_HOME"
-USER appuser
+COPY --chown=appuser:appuser alembic.ini ./
+COPY --chown=appuser:appuser --chmod=755 entrypoint.sh ./
+COPY --chown=appuser:appuser alembic ./alembic
+COPY --chown=appuser:appuser app ./app
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \
     CMD curl -f http://localhost:8000/health || exit 1
 
 # The entrypoint bootstraps the DB schema (API container only; the worker sets

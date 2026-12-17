@@ -4,7 +4,9 @@ out/
 dist/
 .env
 .env.*
-!.env.example
+Dockerfile
+.dockerignore
+*.md
 .turbo/
 npm-debug.log*
 .DS_Store

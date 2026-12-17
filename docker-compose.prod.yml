@@ -42,6 +42,8 @@ x-backend-env: &backend-env
 
 services:
   backend:
+    image: ${COMPOSE_PROJECT_NAME:-concierge}-backend:local
+    pull_policy: build
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -72,9 +74,8 @@ services:
       - app-network
 
   worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: ${COMPOSE_PROJECT_NAME:-concierge}-backend:local
+    pull_policy: never
     restart: unless-stopped
     depends_on:
       backend:
@@ -90,14 +91,14 @@ services:
       - app-network
 
   frontend:
+    image: ${COMPOSE_PROJECT_NAME:-concierge}-frontend:local
+    pull_policy: build
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?set NEXT_PUBLIC_API_URL in .env}
     restart: unless-stopped
-    depends_on:
-      - backend
     expose:
       - "5173"
     networks:
