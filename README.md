@@ -17,24 +17,7 @@ single-LLM baseline.
 
 ## Architecture
 
-```
-Next.js chat ──> FastAPI /chat/stream (SSE) ──> intent + slot extraction (1 LLM call)
-   │                                              │  ├─ off-topic  → streamed refusal
-   │  streams: meta → tokens → done              │  ├─ missing?   → streamed clarifying
-   │                                              │  │               question + suggestion chips
-   │                                              │  └─ ready?     → TravelCrew (below)
-   │
-   └────────────────────────────> enqueued as a background job (Redis/arq) ──> TravelCrew
-                                          Destination → Food → Personalization →
-                                          Accommodation → Budget → Planner → Reviewer
-                                            │ tools: Tavily web search, Google Places
-                                            │ lookup, Travelpayouts flight price lookup,
-                                            │ RAG retriever (Chroma), budget calc (code)
-                                          structured Itinerary (+ source citations)
-                                          → PostgreSQL + boarding-pass card
-                                          → optional: PDF email / Telegram delivery
-Evaluation harness ──> runs each scenario through baseline AND crew, scores both.
-```
+![Bedrock system architecture showing the Next.js client, FastAPI and SSE streams, Google OAuth, Redis, the CrewAI worker, model providers, data stores, and PDF delivery](docs/assets/bedrock-system-architecture.png)
 
 The crew runs in a background worker process, not inline in the HTTP request
 — see "Background worker" in Setup below. This is what lets a plannable turn
