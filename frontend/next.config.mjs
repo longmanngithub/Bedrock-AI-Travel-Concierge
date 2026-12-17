@@ -9,8 +9,10 @@ const nextConfig = {
     return [{
       source: "/:path*",
       headers: [
-        { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
-        { key: "X-Frame-Options", value: "DENY" },
+        {
+          key: "Content-Security-Policy",
+          value: "frame-ancestors 'self' https://henglongloeung.vercel.app http://localhost:3000; object-src 'none'; base-uri 'self'",
+        },
       ],
     }];
   },
